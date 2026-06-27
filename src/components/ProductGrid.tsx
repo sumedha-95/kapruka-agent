@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { ProductCard, type ProductData } from './ProductCard';
 import { SkeletonCard } from './SkeletonCard';
 
-export function ProductGrid({ products, title, onAddToCart }: { products: ProductData[]; title?: string; onAddToCart?: (name: string) => void }) {
+export function ProductGrid({ products, title, recommendedId, onAddToCart, onView }: { products: ProductData[]; title?: string; recommendedId?: string; onAddToCart?: (name: string) => void; onView?: (product: ProductData) => void }) {
   if (!products.length) {
     return (
       <div className="flex items-center gap-2 text-kapruka-muted text-[13px] py-3 px-4 bg-kapruka-purple-light rounded-xl border border-kapruka-border my-1">
@@ -35,7 +35,12 @@ export function ProductGrid({ products, title, onAddToCart }: { products: Produc
               animate: { opacity: 1, scale: 1, transition: { duration: 0.25, ease: [0.4, 0, 0.2, 1] as [number, number, number, number] } },
             }}
           >
-            <ProductCard product={product} onAddToCart={onAddToCart} />
+            <ProductCard
+              product={product}
+              isRecommended={!!recommendedId && product.id === recommendedId}
+              onAddToCart={onAddToCart}
+              onView={onView}
+            />
           </motion.div>
         ))}
       </div>

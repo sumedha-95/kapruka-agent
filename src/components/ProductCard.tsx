@@ -10,6 +10,8 @@ export type ProductData = {
   id: string;
   name: string;
   price: number;
+  original_price?: number;
+  discount_percent?: number;
   images?: string[];
   in_stock?: boolean;
   url?: string;
@@ -29,18 +31,32 @@ function GiftIcon() {
   );
 }
 
-export function ProductCard({ product, featured, onAddToCart }: { product: ProductData; featured?: boolean; onAddToCart?: (name: string) => void }) {
+export function ProductCard({ product, featured, isRecommended, onAddToCart, onView }: { product: ProductData; featured?: boolean; isRecommended?: boolean; onAddToCart?: (name: string) => void; onView?: (product: ProductData) => void }) {
   const { addItem } = useCart();
   const imageUrl = product.images?.[0] ?? '';
   const inStock = product.in_stock !== false;
   const [imgError, setImgError] = useState(false);
   const imgHeight = featured ? 'h-44 sm:h-64' : 'h-36 sm:h-48';
 
+  const discountPct = product.discount_percent
+    ? Math.round(product.discount_percent)
+    : product.original_price && product.original_price > product.price
+    ? Math.round(((product.original_price - product.price) / product.original_price) * 100)
+    : null;
+
+  const hasDiscount = discountPct !== null && discountPct > 0;
+
   return (
     <motion.div
       {...scaleIn}
       whileHover={{ scale: 1.02 }}
-      className="bg-white border border-kapruka-border rounded-xl overflow-hidden cursor-pointer flex flex-col"
+      className={`bg-white rounded-xl overflow-hidden cursor-pointer flex flex-col ${
+        hasDiscount
+          ? 'border-2 border-kapruka-yellow'
+          : isRecommended
+          ? 'border-[1.5px] border-kapruka-purple'
+          : 'border border-kapruka-border'
+      }`}
     >
       <div className={`relative w-full ${imgHeight} flex-shrink-0`}>
         {imageUrl && !imgError ? (
@@ -55,6 +71,18 @@ export function ProductCard({ product, featured, onAddToCart }: { product: Produ
           <div className="w-full h-full bg-kapruka-purple-light flex items-center justify-center">
             <GiftIcon />
           </div>
+        )}
+        {/* Buddy's pick badge — top left */}
+        {isRecommended && (
+          <span className="absolute top-2 left-2 bg-[#f5f3ff] text-[#3d2a8a] text-[10px] font-semibold px-2 py-0.5 rounded-full leading-none">
+            Buddy&apos;s pick
+          </span>
+        )}
+        {/* Discount badge — top left (offset down when pick badge is showing) */}
+        {hasDiscount && (
+          <span className={`absolute ${isRecommended ? 'top-7' : 'top-2'} left-2 bg-red-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none`}>
+            {discountPct}% OFF
+          </span>
         )}
         <span
           className={`absolute top-2 right-2 text-[9px] font-semibold px-2 py-0.5 rounded-full ${
@@ -71,9 +99,16 @@ export function ProductCard({ product, featured, onAddToCart }: { product: Produ
         <p className="text-[13px] font-medium text-kapruka-text line-clamp-2 flex-1 leading-snug">
           {product.name}
         </p>
-        <p className="text-[17px] font-semibold text-kapruka-purple mt-1.5">
-          Rs {product.price.toLocaleString()}
-        </p>
+        <div className="mt-1.5">
+          {hasDiscount && product.original_price && (
+            <p className="text-[11px] text-kapruka-muted line-through leading-none">
+              Rs {product.original_price.toLocaleString()}
+            </p>
+          )}
+          <p className={`text-[17px] font-semibold leading-tight ${hasDiscount ? 'text-red-600' : 'text-kapruka-purple'}`}>
+            Rs {product.price.toLocaleString()}
+          </p>
+        </div>
         {featured && product.description && (
           <p className="text-[12px] text-kapruka-text-secondary mt-1 line-clamp-2">
             {product.description}
@@ -95,9 +130,9 @@ export function ProductCard({ product, featured, onAddToCart }: { product: Produ
           >
             Add to Cart
           </button>
-          {product.url && (
+          {onView && (
             <button
-              onClick={() => window.open(product.url, '_blank', 'noopener,noreferrer')}
+              onClick={() => onView(product)}
               className="flex-1 h-8 text-[10px] font-medium border border-kapruka-border-strong text-kapruka-purple hover:bg-kapruka-purple-light rounded-lg transition-colors"
             >
               View

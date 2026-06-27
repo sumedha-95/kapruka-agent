@@ -68,15 +68,31 @@ function extractProducts(data: unknown): ProductData[] {
     (Array.isArray(d.results) ? d.results : null) ??
     (Array.isArray(d.items) ? d.items : null) ??
     [];
-  return (arr as Record<string, unknown>[]).map(p => ({
-    id: String(p.id ?? p.product_id ?? ''),
-    name: String(p.name ?? p.title ?? ''),
-    price: Number((p.price as Record<string, unknown>)?.amount ?? p.price ?? 0),
-    images: Array.isArray(p.images) ? (p.images as string[]) : p.image_url ? [String(p.image_url)] : p.image ? [String(p.image)] : [],
-    in_stock: p.in_stock !== false && p.available !== false,
-    url: String(p.url ?? p.product_url ?? ''),
-    category: String((p.category as Record<string, unknown>)?.name ?? p.category ?? ''),
-  }));
+  return (arr as Record<string, unknown>[]).map(p => {
+    const price = Number((p.price as Record<string, unknown>)?.amount ?? p.price ?? 0);
+    const originalPrice =
+      p.original_price != null ? Number(p.original_price) :
+      p.compare_at_price != null ? Number(p.compare_at_price) :
+      p.was_price != null ? Number(p.was_price) :
+      p.regular_price != null ? Number(p.regular_price) : undefined;
+    const discountPct =
+      p.discount_percent != null ? Number(p.discount_percent) :
+      p.discount_percentage != null ? Number(p.discount_percentage) :
+      (originalPrice && originalPrice > price)
+        ? Math.round(((originalPrice - price) / originalPrice) * 100)
+        : undefined;
+    return {
+      id: String(p.id ?? p.product_id ?? ''),
+      name: String(p.name ?? p.title ?? ''),
+      price,
+      original_price: originalPrice && originalPrice > price ? originalPrice : undefined,
+      discount_percent: discountPct && discountPct > 0 ? discountPct : undefined,
+      images: Array.isArray(p.images) ? (p.images as string[]) : p.image_url ? [String(p.image_url)] : p.image ? [String(p.image)] : [],
+      in_stock: p.in_stock !== false && p.available !== false,
+      url: String(p.url ?? p.product_url ?? ''),
+      category: String((p.category as Record<string, unknown>)?.name ?? p.category ?? ''),
+    };
+  });
 }
 
 function extractProduct(data: unknown): ProductData | null {
@@ -178,11 +194,23 @@ function renderInline(text: string): React.ReactNode {
   });
 }
 
+function parseTableRow(line: string): string[] {
+  return line
+    .replace(/^\||\|$/g, '')
+    .split('|')
+    .map(cell => cell.trim());
+}
+
+function isTableSeparator(line: string): boolean {
+  return /^\|[\s\-:|]+\|/.test(line);
+}
+
 function MarkdownText({ text }: { text: string }) {
   const lines = text.split('\n');
   const result: React.ReactNode[] = [];
   let bullets: string[] = [];
   let ordered: { num: string; text: string }[] = [];
+  let tableLines: string[] = [];
 
   const flushBullets = (key: number) => {
     if (!bullets.length) return;
@@ -216,7 +244,51 @@ function MarkdownText({ text }: { text: string }) {
     ordered = [];
   };
 
+  const flushTable = (key: number) => {
+    if (!tableLines.length) return;
+    const rows = tableLines.filter(l => !isTableSeparator(l)).map(parseTableRow);
+    tableLines = [];
+    if (rows.length === 0) return;
+    const [header, ...body] = rows;
+    result.push(
+      <div key={key} className="overflow-x-auto my-2 rounded-xl border border-kapruka-border">
+        <table className="w-full text-[13px] border-collapse">
+          <thead>
+            <tr className="bg-kapruka-purple text-white">
+              {header.map((cell, ci) => (
+                <th key={ci} className="px-3 py-2 text-left font-semibold whitespace-nowrap">
+                  {renderInline(cell)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {body.map((row, ri) => (
+              <tr key={ri} className={ri % 2 === 0 ? 'bg-white' : 'bg-kapruka-purple-light'}>
+                {row.map((cell, ci) => (
+                  <td key={ci} className="px-3 py-2 text-kapruka-text border-t border-kapruka-border align-top">
+                    {renderInline(cell)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
   lines.forEach((line, i) => {
+    const isTableRow = /^\|.+\|/.test(line.trim());
+    if (isTableRow) {
+      flushBullets(i * 100);
+      flushOrdered(i * 100 + 3);
+      tableLines.push(line);
+      return;
+    }
+
+    flushTable(i * 100 + 4);
+
     const orderedMatch = line.trimStart().match(/^(\d+)[.)]\s+(.+)/);
     if (orderedMatch) {
       flushBullets(i * 100 + 1);
@@ -238,17 +310,20 @@ function MarkdownText({ text }: { text: string }) {
   });
   flushBullets(99999);
   flushOrdered(99998);
+  flushTable(99997);
   return <>{result}</>;
 }
 
 // ---------------------------------------------------------------------------
 // Tool output renderer
 // ---------------------------------------------------------------------------
-function ToolOutput({ toolName, state, output, onAddToCart }: {
+function ToolOutput({ toolName, state, output, recommendedId, onAddToCart, onView }: {
   toolName: string;
   state: string;
   output: unknown;
+  recommendedId?: string;
   onAddToCart?: (name: string) => void;
+  onView?: (product: ProductData) => void;
 }) {
   const isLoading = state === 'input-streaming' || state === 'input-available';
 
@@ -277,7 +352,7 @@ function ToolOutput({ toolName, state, output, onAddToCart }: {
   const data = parseMCPOutput(output);
 
   if (toolName === 'kapruka_search_products') {
-    return <ProductGrid products={extractProducts(data)} onAddToCart={onAddToCart} />;
+    return <ProductGrid products={extractProducts(data)} recommendedId={recommendedId} onAddToCart={onAddToCart} onView={onView} />;
   }
 
   if (toolName === 'kapruka_get_product') {
@@ -285,7 +360,7 @@ function ToolOutput({ toolName, state, output, onAddToCart }: {
     if (!product) return null;
     return (
       <div className="max-w-xs my-1">
-        <ProductCard product={product} featured onAddToCart={onAddToCart} />
+        <ProductCard product={product} featured onAddToCart={onAddToCart} onView={onView} />
       </div>
     );
   }
@@ -376,32 +451,46 @@ export default function BuddyPage() {
   const [input, setInput] = useState('');
   const [orderInput, setOrderInput] = useState('');
   const [cartToast, setCartToast] = useState<string | null>(null);
+  const [suggestChip, setSuggestChip] = useState<string | null>(null);
+  const [confirmNewChat, setConfirmNewChat] = useState(false);
   const cartToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  const { itemCount, isOpen, setIsOpen, items, giftMessage } = useCart();
+  const { itemCount, isOpen, setIsOpen, items, giftMessage, clearCart } = useCart();
 
-  const { messages, sendMessage, status, setMessages } = useChat({
+  const { messages, sendMessage, status, setMessages, error } = useChat({
     transport: new DefaultChatTransport({ api: '/api/chat' }),
   });
 
+  const isLoading = (status === 'submitted' || status === 'streaming') && !error;
+
   const handleNewChat = () => {
     if (isLoading) return;
-    setMessages([]);
-    setActiveTab('chat');
+    setConfirmNewChat(true);
   };
 
-  const isLoading = status === 'submitted' || status === 'streaming';
+  const confirmAndNewChat = () => {
+    setConfirmNewChat(false);
+    setMessages([]);
+    setActiveTab('chat');
+    setSuggestChip(null);
+    clearCart();
+  };
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  useEffect(() => {
+    if (!isLoading) inputRef.current?.focus();
+  }, [isLoading]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const text = input.trim();
     if (!text || isLoading) return;
+    setSuggestChip(null);
     sendMessage({ text });
     setInput('');
     inputRef.current?.focus();
@@ -421,11 +510,17 @@ export default function BuddyPage() {
     setOrderInput('');
   };
 
+  const handleView = (product: ProductData) => {
+    if (isLoading) return;
+    sendMessage({ text: `Show me full details for "${product.name}" — product ID: ${product.id}` });
+  };
+
   const handleAddToCart = (productName: string) => {
     if (cartToastTimer.current) clearTimeout(cartToastTimer.current);
     setCartToast(productName);
     cartToastTimer.current = setTimeout(() => setCartToast(null), 2000);
     setIsOpen(true);
+    setSuggestChip(productName);
   };
 
   const handleCheckout = () => {
@@ -475,6 +570,25 @@ export default function BuddyPage() {
           </span>
           <span className="w-1.5 h-1.5 bg-green-400 rounded-full" />
           <span className="hidden sm:inline text-[11px] text-white/70">Live catalog</span>
+          <AnimatePresence>
+            {messages.length > 0 && (
+              <motion.button
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.8 }}
+                transition={{ duration: 0.15 }}
+                onClick={handleNewChat}
+                disabled={isLoading}
+                title="New chat"
+                className="ml-1 w-8 h-8 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white disabled:opacity-40 transition-colors"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                </svg>
+              </motion.button>
+            )}
+          </AnimatePresence>
         </div>
       </motion.header>
 
@@ -504,6 +618,35 @@ export default function BuddyPage() {
           );
         })}
       </div>
+
+      {/* New-chat confirmation banner */}
+      <AnimatePresence>
+        {confirmNewChat && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18 }}
+            className="fixed top-[104px] left-0 right-0 z-30 bg-kapruka-purple-light border-b border-kapruka-border-strong px-4 py-3 flex items-center gap-3"
+          >
+            <span className="text-[13px] text-kapruka-text flex-1 leading-snug">
+              Start a new chat? This conversation will be cleared.
+            </span>
+            <button
+              onClick={confirmAndNewChat}
+              className="text-[12px] font-semibold text-red-600 hover:text-red-700 whitespace-nowrap flex-shrink-0"
+            >
+              Yes, clear
+            </button>
+            <button
+              onClick={() => setConfirmNewChat(false)}
+              className="text-[12px] text-kapruka-muted hover:text-kapruka-text whitespace-nowrap flex-shrink-0"
+            >
+              Cancel
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Main content */}
       <div className="flex-1 overflow-y-auto pt-[104px] pb-[72px]">
@@ -591,6 +734,9 @@ export default function BuddyPage() {
                   .map(p => (p as { type: 'text'; text: string }).text)
                   .join(' ');
 
+                const pickMatch = allText.match(/<!--PICK:([^-][^>]*)-->/);
+                const recommendedId = pickMatch ? pickMatch[1].trim() : undefined;
+
                 return (
                   <motion.div
                     key={message.id}
@@ -610,7 +756,8 @@ export default function BuddyPage() {
                         if (part.type === 'step-start') return null;
 
                         if (part.type === 'text') {
-                          const text = (part as { type: 'text'; text: string }).text;
+                          const rawText = (part as { type: 'text'; text: string }).text;
+                          const text = isUser ? rawText : rawText.replace(/<!--PICK:[^>]*-->/g, '').trim();
                           if (!text.trim()) return null;
                           return (
                             <div
@@ -636,7 +783,7 @@ export default function BuddyPage() {
                           };
                           return (
                             <div key={partIdx} className="w-full">
-                              <ToolOutput toolName={tp.toolName} state={tp.state} output={tp.output} onAddToCart={handleAddToCart} />
+                              <ToolOutput toolName={tp.toolName} state={tp.state} output={tp.output} recommendedId={recommendedId} onAddToCart={handleAddToCart} onView={handleView} />
                             </div>
                           );
                         }
@@ -655,7 +802,7 @@ export default function BuddyPage() {
               })}
             </AnimatePresence>
 
-            {status === 'submitted' && (
+            {status === 'submitted' && !error && (
               <div className="flex gap-2.5 justify-start">
                 <div className="w-7 h-7 rounded-full bg-kapruka-purple flex items-center justify-center flex-shrink-0">
                   <BuddyFace />
@@ -679,6 +826,19 @@ export default function BuddyPage() {
                       />
                     ))}
                   </div>
+                </div>
+              </div>
+            )}
+
+            {error && (
+              <div className="flex gap-2.5 justify-start">
+                <div className="w-7 h-7 rounded-full bg-kapruka-purple flex items-center justify-center flex-shrink-0">
+                  <BuddyFace />
+                </div>
+                <div className="bg-white border border-error rounded-2xl rounded-tl-none px-4 py-3 text-[13px] text-error max-w-[80%]">
+                  {error.message?.includes('API usage limits')
+                    ? "I've hit my daily limit — I'll be back on July 1st. Try again then, or switch to a different model in settings."
+                    : 'Something went wrong on my end. Try sending that again.'}
                 </div>
               </div>
             )}
@@ -730,13 +890,70 @@ export default function BuddyPage() {
 
       {/* Input bar */}
       {activeTab !== 'track' && (
-        <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-kapruka-border px-4 py-3 z-30">
+        <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-kapruka-border px-4 pt-2 pb-3 z-30">
+          {/* Cross-sell chip */}
+          <AnimatePresence>
+            {suggestChip && (
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 8 }}
+                transition={{ duration: 0.2 }}
+                className="flex items-center gap-2 mb-2 max-w-3xl mx-auto"
+              >
+                <button
+                  onClick={() => {
+                    setSuggestChip(null);
+                    sendMessage({ text: `What else should I add to go with ${suggestChip}?` });
+                    setActiveTab('chat');
+                  }}
+                  className="flex items-center gap-1.5 bg-kapruka-yellow/20 border border-kapruka-yellow text-kapruka-text text-[12px] font-medium px-3 py-1.5 rounded-full hover:bg-kapruka-yellow/40 transition-colors truncate max-w-[85%]"
+                >
+                  <span>✨</span>
+                  <span className="truncate">What goes with &ldquo;{suggestChip}&rdquo;?</span>
+                </button>
+                <button
+                  onClick={() => setSuggestChip(null)}
+                  className="text-kapruka-muted hover:text-kapruka-text transition-colors flex-shrink-0"
+                  aria-label="Dismiss"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                    <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
           <form onSubmit={handleSubmit} className="flex gap-2 items-end max-w-3xl mx-auto">
+            {/* New Chat button — left of input */}
+            <AnimatePresence>
+              {messages.length > 0 && (
+                <motion.button
+                  type="button"
+                  initial={{ opacity: 0, scale: 0.8 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.8 }}
+                  transition={{ duration: 0.15 }}
+                  onClick={handleNewChat}
+                  disabled={isLoading}
+                  title="New chat"
+                  className="flex-shrink-0 w-10 h-10 flex flex-col items-center justify-center gap-0.5 rounded-xl bg-kapruka-purple-light border border-kapruka-border hover:bg-kapruka-border text-kapruka-purple disabled:opacity-40 transition-colors"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                  </svg>
+                  <span className="text-[8px] font-semibold leading-none">NEW</span>
+                </motion.button>
+              )}
+            </AnimatePresence>
             <textarea
               ref={inputRef}
               value={input}
               onChange={e => {
                 setInput(e.target.value);
+                if (e.target.value) setSuggestChip(null);
+                if (e.target.value) setConfirmNewChat(false);
                 e.target.style.height = 'auto';
                 e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
               }}
@@ -801,8 +1018,8 @@ export default function BuddyPage() {
         )}
       </AnimatePresence>
 
-      {/* Floating Cart Button */}
-      <CartButton />
+      {/* Floating Cart Button — only on empty state to avoid overlapping messages */}
+      {messages.length === 0 && <CartButton />}
     </div>
   );
 }
