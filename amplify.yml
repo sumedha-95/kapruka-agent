@@ -1,0 +1,21 @@
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - npm ci
+    build:
+      commands:
+        # Amplify console env vars are build-time only. Next.js API routes run in a
+        # server runtime that never sees them — pipe the ones we need into
+        # .env.production so the runtime picks them up.
+        - env | grep -e ANTHROPIC_API_KEY -e LLM_PROVIDER -e ANTHROPIC_MODEL >> .env.production
+        - npm run build
+  artifacts:
+    baseDirectory: .next
+    files:
+      - '**/*'
+  cache:
+    paths:
+      - node_modules/**/*
+      - .next/cache/**/*
