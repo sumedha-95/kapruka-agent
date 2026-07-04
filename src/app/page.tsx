@@ -35,26 +35,46 @@ function parseMCPOutput(output: unknown): unknown {
 // Starter chips
 // ---------------------------------------------------------------------------
 const STARTER_CHIPS = [
-  { label: 'Birthday gift for mom, Kandy', text: 'Birthday gift for mom in Kandy, budget Rs 5,000' },
-  { label: 'Flowers to Colombo by tomorrow', text: 'Flowers to Colombo by tomorrow morning' },
-  { label: 'Order groceries for this week', text: 'Order groceries for this week' },
-  { label: 'Find me a shirt under Rs 2,000', text: 'Find me a shirt under Rs 2,000' },
+  { label: 'Order groceries for this week', text: 'Order groceries for this week — rice, dhal and tea' },
   { label: 'Reorder my usual — Milo 400g', text: 'Reorder my usual — Milo 400g' },
+  { label: 'Find me a shirt under Rs 2,000', text: 'Find me a shirt under Rs 2,000' },
+  { label: 'අම්මට birthday gift එකක්', text: 'අම්මට birthday gift එකක් ඕනේ — Kandy, budget Rs 5,000' },
+  { label: 'Flowers to Colombo by tomorrow', text: 'Flowers to Colombo by tomorrow morning' },
   { label: 'Track my order', text: 'I want to track my order' },
 ];
 
 // ---------------------------------------------------------------------------
 // Tool labels
 // ---------------------------------------------------------------------------
-const TOOL_LABELS: Record<string, string> = {
-  kapruka_search_products: 'Searching Kapruka catalog...',
-  kapruka_get_product: 'Getting product details...',
-  kapruka_list_categories: 'Loading categories...',
-  kapruka_list_delivery_cities: 'Looking up delivery cities...',
-  kapruka_check_delivery: 'Checking delivery options...',
-  kapruka_create_order: 'Creating your order...',
-  kapruka_track_order: 'Fetching order status...',
+// Buddy's crew — each tool call is fronted by a named agent so the
+// concierge/shopper/logistics teamwork is visible in the UI
+const TOOL_LABELS: Record<string, { agent: string; emoji: string; action: string }> = {
+  kapruka_search_products: { agent: 'Shopper agent', emoji: '🛍️', action: 'digging through the catalog...' },
+  kapruka_get_product: { agent: 'Shopper agent', emoji: '🛍️', action: 'pulling product details...' },
+  kapruka_list_categories: { agent: 'Shopper agent', emoji: '🛍️', action: 'mapping the categories...' },
+  kapruka_list_delivery_cities: { agent: 'Logistics agent', emoji: '🚚', action: 'checking delivery coverage...' },
+  kapruka_check_delivery: { agent: 'Logistics agent', emoji: '🚚', action: 'confirming delivery dates & rates...' },
+  kapruka_create_order: { agent: 'Orders agent', emoji: '🧾', action: 'creating your order...' },
+  kapruka_track_order: { agent: 'Logistics agent', emoji: '🚚', action: 'locating your package...' },
 };
+
+function AgentWorkingLabel({ toolName }: { toolName: string }) {
+  const info = TOOL_LABELS[toolName];
+  return (
+    <div className="flex items-center gap-2 text-[13px] text-kapruka-muted bg-white rounded-xl px-4 py-3 my-1 border border-kapruka-border">
+      <span className="w-4 h-4 border-2 border-kapruka-purple border-t-transparent rounded-full animate-spin flex-shrink-0" />
+      {info ? (
+        <span>
+          <span className="mr-1">{info.emoji}</span>
+          <span className="font-semibold text-kapruka-purple">{info.agent}</span>
+          <span className="ml-1">{info.action}</span>
+        </span>
+      ) : (
+        'Processing...'
+      )}
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Data extractors
@@ -173,6 +193,12 @@ const GIFT_KEYWORDS = [
   'add a personal gift message?',
   'would you like to include a gift message',
   'shall i add a gift message',
+  // Sinhala / Tanglish variants — Buddy mirrors the user's language
+  'gift message එකක්',
+  'gift note එකක්',
+  'තෑගි පණිවිඩයක්',
+  'පණිවිඩයක් එකතු කරන්න',
+  'card එකට message',
 ];
 function hasGiftPrompt(text: string): boolean {
   const lower = text.toLowerCase();
@@ -317,24 +343,55 @@ function MarkdownText({ text }: { text: string }) {
 // ---------------------------------------------------------------------------
 // Tool output renderer
 // ---------------------------------------------------------------------------
-function ToolOutput({ toolName, state, output, recommendedId, onAddToCart, onView }: {
+// Duplicate-call detector: same search query or same delivery check repeated
+// inside one assistant message should render only once (the last occurrence).
+function dedupeKeyForToolPart(p: unknown): string | null {
+  const part = p as { type?: string; toolName?: string; input?: unknown };
+  if (part.type !== 'dynamic-tool') return null;
+  if (part.toolName === 'kapruka_search_products') {
+    const q = (part.input as { params?: { q?: string } })?.params?.q;
+    return q ? `search:${q.toLowerCase().trim()}` : null;
+  }
+  if (part.toolName === 'kapruka_check_delivery') {
+    return `delivery:${JSON.stringify(part.input ?? {})}`;
+  }
+  return null;
+}
+
+// Fires onOrderCreated exactly once per order key — used to clear the cart
+// after a successful order without side effects inside render.
+function OrderCreatedEffect({ orderKey, onOrderCreated }: {
+  orderKey: string;
+  onOrderCreated?: (key: string) => void;
+}) {
+  useEffect(() => {
+    onOrderCreated?.(orderKey);
+  }, [orderKey, onOrderCreated]);
+  return null;
+}
+
+function ToolOutput({ toolName, state, output, recommendedId, onAddToCart, onView, onOrderCreated, toolCallId }: {
   toolName: string;
   state: string;
   output: unknown;
   recommendedId?: string;
   onAddToCart?: (name: string) => void;
   onView?: (product: ProductData) => void;
+  onOrderCreated?: (key: string) => void;
+  toolCallId?: string;
 }) {
   const isLoading = state === 'input-streaming' || state === 'input-available';
 
   if (isLoading) {
-    if (toolName === 'kapruka_search_products') return <ProductGridSkeleton />;
-    if (toolName === 'kapruka_check_delivery') return <DeliveryCardSkeleton />;
-    if (toolName === 'kapruka_track_order') return <OrderTrackerSkeleton />;
+    // Named agent line on top, skeleton below — the crew is visible while it works
+    const skeleton =
+      toolName === 'kapruka_search_products' ? <ProductGridSkeleton /> :
+      toolName === 'kapruka_check_delivery' ? <DeliveryCardSkeleton /> :
+      toolName === 'kapruka_track_order' ? <OrderTrackerSkeleton /> : null;
     return (
-      <div className="flex items-center gap-2 text-[13px] text-kapruka-muted bg-white rounded-xl px-4 py-3 my-1 border border-kapruka-border animate-pulse">
-        <span className="w-4 h-4 border-2 border-kapruka-purple border-t-transparent rounded-full animate-spin flex-shrink-0" />
-        {TOOL_LABELS[toolName] ?? 'Processing...'}
+      <div>
+        <AgentWorkingLabel toolName={toolName} />
+        {skeleton}
       </div>
     );
   }
@@ -374,7 +431,20 @@ function ToolOutput({ toolName, state, output, recommendedId, onAddToCart, onVie
   if (toolName === 'kapruka_create_order') {
     const order = extractOrder(data);
     if (!order) return null;
-    return <OrderConfirmationCard data={order} />;
+    // Only treat it as a placed order if the MCP actually returned an order
+    // reference or payment link — a validation error shouldn't clear the cart.
+    const succeeded = Boolean(order.order_id || order.payment_url);
+    return (
+      <>
+        {succeeded && (
+          <OrderCreatedEffect
+            orderKey={order.order_id ?? toolCallId ?? 'order'}
+            onOrderCreated={onOrderCreated}
+          />
+        )}
+        <OrderConfirmationCard data={order} />
+      </>
+    );
   }
 
   if (toolName === 'kapruka_track_order') {
@@ -458,6 +528,15 @@ export default function BuddyPage() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const { itemCount, isOpen, setIsOpen, items, giftMessage, clearCart } = useCart();
+
+  // Clear the cart exactly once per placed order, so items never linger and
+  // accidentally re-submit — but new items added afterwards stay untouched.
+  const clearedOrdersRef = useRef<Set<string>>(new Set());
+  const handleOrderCreated = (key: string) => {
+    if (clearedOrdersRef.current.has(key)) return;
+    clearedOrdersRef.current.add(key);
+    clearCart();
+  };
 
   const { messages, sendMessage, status, setMessages, error } = useChat({
     transport: new DefaultChatTransport({ api: '/api/chat' }),
@@ -701,7 +780,7 @@ export default function BuddyPage() {
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-kapruka-purple" />
                   <span className="text-[10px] text-kapruka-muted font-medium tracking-wide">
-                    Kapruka Holdings PLC · Colombo Stock Exchange · Est. 2002
+                    Sri Lanka&apos;s largest online shopping and gift delivery site
                   </span>
                 </motion.div>
 
@@ -737,6 +816,20 @@ export default function BuddyPage() {
                 const pickMatch = allText.match(/<!--PICK:([^-][^>]*)-->/);
                 const recommendedId = pickMatch ? pickMatch[1].trim() : undefined;
 
+                // The model occasionally retries the same search or delivery
+                // check — stacking identical grids looks broken, so render
+                // only the LAST occurrence of each duplicate tool call.
+                const lastByKey = new Map<string, number>();
+                message.parts.forEach((p, i) => {
+                  const k = dedupeKeyForToolPart(p);
+                  if (k) lastByKey.set(k, i);
+                });
+                const skipToolIdx = new Set<number>();
+                message.parts.forEach((p, i) => {
+                  const k = dedupeKeyForToolPart(p);
+                  if (k && lastByKey.get(k) !== i) skipToolIdx.add(i);
+                });
+
                 return (
                   <motion.div
                     key={message.id}
@@ -757,7 +850,8 @@ export default function BuddyPage() {
 
                         if (part.type === 'text') {
                           const rawText = (part as { type: 'text'; text: string }).text;
-                          const text = isUser ? rawText : rawText.replace(/<!--PICK:[^>]*-->/g, '').trim();
+                          // Strip complete PICK markers, plus a partial one still streaming in
+                          const text = isUser ? rawText : rawText.replace(/<!--PICK:[^>]*-->/g, '').replace(/<!--[^>]*$/, '').trim();
                           if (!text.trim()) return null;
                           return (
                             <div
@@ -774,16 +868,18 @@ export default function BuddyPage() {
                         }
 
                         if (part.type === 'dynamic-tool') {
+                          if (skipToolIdx.has(partIdx)) return null;
                           const tp = part as {
                             type: 'dynamic-tool';
                             toolName: string;
                             state: string;
+                            toolCallId?: string;
                             input?: unknown;
                             output?: unknown;
                           };
                           return (
                             <div key={partIdx} className="w-full">
-                              <ToolOutput toolName={tp.toolName} state={tp.state} output={tp.output} recommendedId={recommendedId} onAddToCart={handleAddToCart} onView={handleView} />
+                              <ToolOutput toolName={tp.toolName} state={tp.state} output={tp.output} recommendedId={recommendedId} onAddToCart={handleAddToCart} onView={handleView} onOrderCreated={handleOrderCreated} toolCallId={tp.toolCallId} />
                             </div>
                           );
                         }
@@ -836,8 +932,8 @@ export default function BuddyPage() {
                   <BuddyFace />
                 </div>
                 <div className="bg-white border border-error rounded-2xl rounded-tl-none px-4 py-3 text-[13px] text-error max-w-[80%]">
-                  {error.message?.includes('API usage limits')
-                    ? "I've hit my daily limit — I'll be back on July 1st. Try again then, or switch to a different model in settings."
+                  {error.message && !/fetch|network|json|status|unexpected/i.test(error.message)
+                    ? error.message
                     : 'Something went wrong on my end. Try sending that again.'}
                 </div>
               </div>
@@ -963,7 +1059,7 @@ export default function BuddyPage() {
                   handleSubmit(e as unknown as React.FormEvent);
                 }
               }}
-              placeholder="Ask Buddy anything... (Sinhala, Tanglish, or English)"
+              placeholder="Ask your shopping buddy anything — Sinhala, Tanglish, or English 🛒"
               disabled={isLoading}
               rows={1}
               className="flex-1 resize-none bg-kapruka-purple-light border border-kapruka-border rounded-2xl px-4 py-2.5 text-[14px] text-kapruka-text placeholder-kapruka-muted focus:outline-none focus:border-kapruka-purple focus:bg-white transition-colors disabled:opacity-60 leading-relaxed"
@@ -986,7 +1082,7 @@ export default function BuddyPage() {
           </form>
           {!isLoading && messages.length === 0 && (
             <p className="text-center text-[10px] text-kapruka-muted mt-1.5 px-2">
-              💡 Try: "Birthday cake to Kandy" · "Flowers under Rs 3,000" · "Track order KAP-1234"
+              ✨ Buddy&apos;s here to make someone&apos;s day! Ask me anything — gifts, groceries, or a little surprise 🎁
             </p>
           )}
         </div>

@@ -18,6 +18,10 @@ const STEPS = [
   { key: 'delivered', label: 'Delivered' },
 ] as const;
 
+function isCancelledStatus(status: string): boolean {
+  return /cancel|refund|reject|fail|void/i.test(status);
+}
+
 function getStepIndex(status: string): number {
   const s = status.toLowerCase();
   if (s.includes('deliver'))                                        return 4;
@@ -309,6 +313,45 @@ function DeliveredIllustration() {
   );
 }
 
+/** Order cancelled — greyed receipt with a red cross badge */
+function CancelledIllustration() {
+  return (
+    <svg viewBox="0 0 200 120" className="w-full h-full" aria-hidden="true">
+      {/* Receipt, muted */}
+      <motion.rect x="65" y="12" width="70" height="85" rx="5"
+        fill="#f7f7fa" stroke="#dcdae6" strokeWidth="1.5"
+        initial={{ scaleY: 0, opacity: 0 }} animate={{ scaleY: 1, opacity: 1 }}
+        transition={{ duration: 0.35 }}
+        style={{ transformOrigin: '100px 54px' }}
+      />
+      {[28, 42, 56, 70].map((y, i) => (
+        <motion.rect key={y} x="77" y={y} width={i === 0 ? 46 : i === 3 ? 26 : 36} height="5" rx="2.5" fill="#dcdae6"
+          initial={{ scaleX: 0 }} animate={{ scaleX: 1 }}
+          transition={{ duration: 0.25, delay: 0.28 + i * 0.07 }}
+          style={{ transformOrigin: '77px ' + (y + 2.5) + 'px' }}
+        />
+      ))}
+      {/* Strikethrough over the receipt */}
+      <motion.line x1="72" y1="54" x2="128" y2="54" stroke="#b9b6c9" strokeWidth="2.5" strokeLinecap="round"
+        initial={{ pathLength: 0 }} animate={{ pathLength: 1 }}
+        transition={{ duration: 0.3, delay: 0.55 }}
+      />
+
+      {/* Cross badge */}
+      <motion.circle cx="143" cy="30" r="0" fill="#dc2626"
+        animate={{ r: 18 }}
+        transition={{ type: 'spring', stiffness: 280, damping: 18, delay: 0.5 }}
+        style={{ transformOrigin: '143px 30px' }}
+      />
+      <motion.path d="M137 24 l12 12 M149 24 l-12 12"
+        stroke="white" strokeWidth="2.5" fill="none" strokeLinecap="round"
+        initial={{ pathLength: 0 }} animate={{ pathLength: 1 }}
+        transition={{ duration: 0.35, delay: 0.75 }}
+      />
+    </svg>
+  );
+}
+
 // ─── Hero section ────────────────────────────────────────────────────────────
 
 const HERO_META = [
@@ -351,7 +394,42 @@ function StatusHero({ step }: { step: number }) {
 // ─── Main component ──────────────────────────────────────────────────────────
 
 export function OrderTracker({ data }: { data: TrackerData }) {
+  const cancelled = data.status ? isCancelledStatus(data.status) : false;
   const currentStep = data.status ? getStepIndex(data.status) : 0;
+
+  if (cancelled) {
+    return (
+      <div className="bg-white border border-kapruka-border rounded-2xl overflow-hidden shadow-sm my-1">
+        <div className="px-4 pt-4 pb-4">
+          <div className="flex items-center justify-between mb-3">
+            <p className="font-semibold text-kapruka-text text-[14px]">Order Status</p>
+            {data.order_id && (
+              <p className="text-[11px] text-kapruka-muted bg-kapruka-purple-light px-2.5 py-0.5 rounded-full border border-kapruka-border">
+                #{data.order_id}
+              </p>
+            )}
+          </div>
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.28 }}
+            className="flex flex-col items-center"
+          >
+            <div className="w-full h-[140px]">
+              <CancelledIllustration />
+            </div>
+            <p className="text-[17px] font-semibold text-kapruka-text mt-1">Order Cancelled</p>
+            <p className="text-[12px] text-kapruka-muted mt-0.5 text-center leading-snug max-w-[260px]">
+              This order was cancelled and won&apos;t be delivered. Ask me anytime and I&apos;ll help you reorder in seconds.
+            </p>
+          </motion.div>
+          {data.tracking_info && (
+            <p className="text-[11px] text-kapruka-muted text-center mt-3 pt-3 border-t border-kapruka-border">{data.tracking_info}</p>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white border border-kapruka-border rounded-2xl overflow-hidden shadow-sm my-1">

@@ -58,7 +58,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     );
   };
 
-  const clearCart = () => setItems([]);
+  const clearCart = () => {
+    setItems([]);
+    setGiftMessageState('');
+  };
 
   const total = Math.round(
     items.reduce((sum, item) => sum + item.price * item.quantity, 0)
