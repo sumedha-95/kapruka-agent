@@ -32,16 +32,95 @@ function parseMCPOutput(output: unknown): unknown {
 }
 
 // ---------------------------------------------------------------------------
-// Starter chips
+// Starter cards — rich prompts with a colored icon, title & subtitle
 // ---------------------------------------------------------------------------
-const STARTER_CHIPS = [
-  { label: 'Order groceries for this week', text: 'Order groceries for this week — rice, dhal and tea' },
-  { label: 'Reorder my usual — Milo 400g', text: 'Reorder my usual — Milo 400g' },
-  { label: 'Find me a shirt under Rs 2,000', text: 'Find me a shirt under Rs 2,000' },
-  { label: 'අම්මට birthday gift එකක්', text: 'අම්මට birthday gift එකක් ඕනේ — Kandy, budget Rs 5,000' },
-  { label: 'Flowers to Colombo by tomorrow', text: 'Flowers to Colombo by tomorrow morning' },
-  { label: 'Track my order', text: 'I want to track my order' },
+type StarterCard = {
+  icon: 'basket' | 'gift' | 'shirt' | 'cake' | 'flower' | 'pin';
+  iconBg: string;
+  iconColor: string;
+  title: string;
+  subtitle: string;
+  text: string;
+};
+
+const STARTER_CARDS: StarterCard[] = [
+  { icon: 'basket', iconBg: 'bg-kapruka-purple-light', iconColor: '#3d2a8a', title: 'Order groceries', subtitle: 'for this week', text: 'Order groceries for this week — rice, dhal and tea' },
+  { icon: 'gift', iconBg: 'bg-pink-100', iconColor: '#db2777', title: 'Reorder my usual —', subtitle: 'Milo 400g', text: 'Reorder my usual — Milo 400g' },
+  { icon: 'shirt', iconBg: 'bg-teal-100', iconColor: '#0d9488', title: 'Find me a shirt', subtitle: 'under Rs 2,000', text: 'Find me a shirt under Rs 2,000' },
+  { icon: 'cake', iconBg: 'bg-amber-100', iconColor: '#d97706', title: 'අම්මට birthday', subtitle: 'gift එකක්', text: 'අම්මට birthday gift එකක් ඕනේ — Kandy, budget Rs 5,000' },
+  { icon: 'flower', iconBg: 'bg-violet-100', iconColor: '#7c3aed', title: 'Flowers to Colombo', subtitle: 'by tomorrow', text: 'Flowers to Colombo by tomorrow morning' },
+  { icon: 'pin', iconBg: 'bg-sky-100', iconColor: '#0284c7', title: 'Track my', subtitle: 'order', text: 'I want to track my order' },
 ];
+
+const CATEGORY_CHIPS = [
+  { emoji: '🎁', label: 'Gifts', text: 'Show me some gift ideas' },
+  { emoji: '🛒', label: 'Groceries', text: 'I want to order groceries' },
+  { emoji: '🌸', label: 'Flowers', text: 'Show me flowers I can send' },
+  { emoji: '📱', label: 'Electronics', text: 'Show me electronics deals' },
+  { emoji: '👕', label: 'Fashion', text: 'Show me fashion items' },
+  { emoji: '🏠', label: 'Home & Living', text: 'Show me home & living products' },
+];
+
+function CardIcon({ name, color }: { name: StarterCard['icon']; color: string }) {
+  const common = {
+    width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none',
+    stroke: color, strokeWidth: 1.8,
+    strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const,
+  };
+  switch (name) {
+    case 'basket':
+      return (<svg {...common}><circle cx="8" cy="21" r="1" /><circle cx="19" cy="21" r="1" /><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" /></svg>);
+    case 'gift':
+      return (<svg {...common}><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13" /><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" /><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" /></svg>);
+    case 'shirt':
+      return (<svg {...common}><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z" /></svg>);
+    case 'cake':
+      return (<svg {...common}><path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" /><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1" /><path d="M2 21h20" /><path d="M7 8v3M12 8v3M17 8v3" /><path d="M7 4h.01M12 4h.01M17 4h.01" /></svg>);
+    case 'flower':
+      return (<svg {...common}><circle cx="12" cy="12" r="2.5" /><path d="M12 9.5a2.5 2.5 0 1 1 2.5 2.5M12 9.5a2.5 2.5 0 1 0-2.5 2.5M12 14.5a2.5 2.5 0 1 1-2.5-2.5M12 14.5a2.5 2.5 0 1 0 2.5-2.5" /></svg>);
+    case 'pin':
+      return (<svg {...common}><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></svg>);
+  }
+}
+
+// Scattered confetti behind the hero avatar
+const CONFETTI = [
+  { top: '4%', left: '22%', color: '#34d399', shape: 'diamond', size: 7, delay: 0 },
+  { top: '18%', left: '30%', color: '#a78bfa', shape: 'star', size: 12, delay: 0.4 },
+  { top: '50%', left: '18%', color: '#c4b5fd', shape: 'dot', size: 8, delay: 0.8 },
+  { top: '10%', left: '38%', color: '#f5c518', shape: 'sparkle', size: 14, delay: 0.2 },
+  { top: '58%', left: '28%', color: '#c4b5fd', shape: 'star', size: 10, delay: 1.1 },
+  { top: '6%', left: '62%', color: '#f5c518', shape: 'dot', size: 6, delay: 0.6 },
+  { top: '22%', left: '70%', color: '#34d399', shape: 'dot', size: 7, delay: 1.3 },
+  { top: '12%', left: '78%', color: '#a78bfa', shape: 'sparkle', size: 13, delay: 0.9 },
+  { top: '48%', left: '82%', color: '#c4b5fd', shape: 'star', size: 11, delay: 0.3 },
+  { top: '60%', left: '74%', color: '#a78bfa', shape: 'star', size: 9, delay: 1.5 },
+  { top: '34%', left: '88%', color: '#f5c518', shape: 'dot', size: 6, delay: 0.7 },
+];
+
+function ConfettiPiece({ piece }: { piece: (typeof CONFETTI)[number] }) {
+  const s = piece.size;
+  const body =
+    piece.shape === 'dot' ? (
+      <span style={{ width: s, height: s, background: piece.color, borderRadius: '9999px', display: 'block' }} />
+    ) : piece.shape === 'diamond' ? (
+      <span style={{ width: s, height: s, background: piece.color, display: 'block', transform: 'rotate(45deg)', borderRadius: 2 }} />
+    ) : piece.shape === 'star' ? (
+      <svg width={s} height={s} viewBox="0 0 24 24" fill={piece.color}><path d="M12 2l2.4 6.9H22l-6 4.4 2.3 7-6.3-4.6L5.7 20l2.3-7-6-4.4h7.6z" /></svg>
+    ) : (
+      <svg width={s} height={s} viewBox="0 0 24 24" fill={piece.color}><path d="M12 2c.6 4.5 2.9 6.8 7.4 7.4-4.5.6-6.8 2.9-7.4 7.4-.6-4.5-2.9-6.8-7.4-7.4C9.1 8.8 11.4 6.5 12 2Z" /></svg>
+    );
+  return (
+    <motion.div
+      className="absolute pointer-events-none"
+      style={{ top: piece.top, left: piece.left }}
+      animate={{ y: [0, -6, 0], opacity: [0.5, 1, 0.5], rotate: piece.shape === 'dot' ? 0 : [0, 12, 0] }}
+      transition={{ duration: 3.2, repeat: Infinity, delay: piece.delay, ease: 'easeInOut' }}
+    >
+      {body}
+    </motion.div>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Tool labels
@@ -672,30 +751,37 @@ export default function BuddyPage() {
       </motion.header>
 
       {/* Tab Bar */}
-      <div className="fixed top-[60px] left-0 right-0 z-40 bg-white border-b border-kapruka-border flex">
-        {(['chat', 'cart', 'track'] as const).map(tab => {
-          const label =
-            tab === 'cart' ? `Cart (${itemCount})` :
-            tab === 'track' ? 'Track Order' : 'Chat';
-          const active = activeTab === tab;
-          return (
-            <button
-              key={tab}
-              onClick={tab === 'cart' ? handleCartTab : () => setActiveTab(tab)}
-              className={`flex-1 py-3 text-[13px] font-medium transition-colors relative ${
-                active ? 'text-kapruka-purple' : 'text-kapruka-muted hover:text-kapruka-text-secondary'
-              }`}
-            >
-              {label}
-              {active && (
-                <motion.div
-                  layoutId="tab-indicator"
-                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-kapruka-purple"
-                />
-              )}
-            </button>
-          );
-        })}
+      <div className="fixed top-[60px] left-0 right-0 z-40 bg-white border-b border-kapruka-border">
+        <div className="max-w-5xl mx-auto flex">
+          {(['chat', 'cart', 'track'] as const).map(tab => {
+            const label =
+              tab === 'cart' ? `Cart (${itemCount})` :
+              tab === 'track' ? 'Track Order' : 'Chat';
+            const active = activeTab === tab;
+            return (
+              <button
+                key={tab}
+                onClick={tab === 'cart' ? handleCartTab : () => setActiveTab(tab)}
+                className={`flex-1 py-3 text-[13px] font-medium transition-colors relative flex items-center justify-center gap-1.5 ${
+                  active ? 'text-kapruka-purple' : 'text-kapruka-muted hover:text-kapruka-text-secondary'
+                }`}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  {tab === 'chat' && (<><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></>)}
+                  {tab === 'cart' && (<><circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" /><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" /></>)}
+                  {tab === 'track' && (<><rect x="1" y="3" width="15" height="13" /><polygon points="16 8 20 8 23 11 23 16 16 16 16 8" /><circle cx="5.5" cy="18.5" r="2.5" /><circle cx="18.5" cy="18.5" r="2.5" /></>)}
+                </svg>
+                {label}
+                {active && (
+                  <motion.div
+                    layoutId="tab-indicator"
+                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-kapruka-purple"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* New-chat confirmation banner */}
@@ -735,39 +821,51 @@ export default function BuddyPage() {
           <div className="px-4 py-4 space-y-4">
 
             {messages.length === 0 && (
-              <div className="flex flex-col items-center justify-center min-h-[60vh] text-center">
-                <motion.div
-                  initial={{ opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.35, delay: 0 }}
-                  className="w-14 h-14 rounded-2xl bg-kapruka-purple flex items-center justify-center mb-4 shadow-lg relative"
-                >
-                  {/* Pulse ring */}
+              <div className="flex flex-col items-center justify-center min-h-[62vh] text-center max-w-5xl mx-auto w-full pt-2">
+                {/* Avatar + confetti */}
+                <div className="relative w-full flex justify-center mb-5">
+                  {CONFETTI.map((piece, i) => (
+                    <ConfettiPiece key={i} piece={piece} />
+                  ))}
                   <motion.div
-                    className="absolute inset-0 rounded-2xl bg-kapruka-purple"
-                    animate={{ scale: [1, 1.22], opacity: [0.45, 0] }}
-                    transition={{ duration: 2, repeat: Infinity, ease: 'easeOut' }}
-                  />
-                  <div className="w-full h-full p-1 relative z-10">
-                    <BuddyFace />
-                  </div>
-                  <span className="absolute -bottom-1 -right-1 w-4 h-4 bg-kapruka-yellow rounded-full" />
-                </motion.div>
+                    initial={{ opacity: 0, y: 16, scale: 0.9 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ duration: 0.4 }}
+                    className="w-[76px] h-[76px] rounded-[22px] bg-kapruka-purple flex items-center justify-center shadow-xl relative z-10"
+                  >
+                    <motion.div
+                      className="absolute inset-0 rounded-[22px] bg-kapruka-purple"
+                      animate={{ scale: [1, 1.18], opacity: [0.4, 0] }}
+                      transition={{ duration: 2, repeat: Infinity, ease: 'easeOut' }}
+                    />
+                    <div className="w-full h-full p-2.5 relative z-10">
+                      <BuddyFace />
+                    </div>
+                    <span className="absolute -bottom-1.5 -right-1.5 w-5 h-5 bg-kapruka-yellow rounded-full border-2 border-kapruka-surface z-20" />
+                  </motion.div>
+                </div>
 
                 <motion.h1
                   initial={{ opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.35, delay: 0.07 }}
-                  className="text-[24px] font-semibold text-kapruka-text mb-1"
+                  className="text-[26px] sm:text-[32px] font-bold text-kapruka-text mb-1.5"
                 >
-                  Meet Buddy
+                  Hi there! I&apos;m <span className="text-kapruka-purple">Buddy</span>{' '}
+                  <motion.span
+                    className="inline-block origin-[70%_80%]"
+                    animate={{ rotate: [0, 14, -8, 14, -4, 10, 0] }}
+                    transition={{ duration: 1.6, repeat: Infinity, repeatDelay: 1.2, ease: 'easeInOut' }}
+                  >
+                    👋
+                  </motion.span>
                 </motion.h1>
 
                 <motion.p
                   initial={{ opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.35, delay: 0.14 }}
-                  className="text-[14px] text-kapruka-text-secondary mb-3 max-w-xs leading-relaxed"
+                  className="text-[15px] text-kapruka-text-secondary mb-4 leading-relaxed"
                 >
                   Your Kapruka shopping best friend
                 </motion.p>
@@ -776,28 +874,54 @@ export default function BuddyPage() {
                   initial={{ opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.35, delay: 0.21 }}
-                  className="flex items-center gap-1.5 bg-kapruka-purple-light border border-kapruka-border px-3 py-1.5 rounded-full mb-6"
+                  className="flex items-center gap-2 bg-kapruka-purple-light border border-kapruka-border px-4 py-2 rounded-full mb-7"
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-kapruka-purple" />
-                  <span className="text-[10px] text-kapruka-muted font-medium tracking-wide">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="#3d2a8a"><path d="M12 2l2.9 6.3L22 9l-5.2 4.7L18.2 21 12 17.3 5.8 21l1.4-7.3L2 9l7.1-.7z" /></svg>
+                  <span className="text-[12px] sm:text-[13px] text-kapruka-purple font-medium">
                     Sri Lanka&apos;s largest online shopping and gift delivery site
                   </span>
                 </motion.div>
 
-                <div className="grid grid-cols-2 gap-2 w-full max-w-sm">
-                  {STARTER_CHIPS.map((chip, i) => (
+                {/* Starter cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 w-full max-w-4xl px-1">
+                  {STARTER_CARDS.map((card, i) => (
                     <motion.button
-                      key={chip.text}
+                      key={card.text}
                       initial={{ opacity: 0, y: 16 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.35, delay: 0.28 + i * 0.07 }}
-                      onClick={() => handleStarter(chip.text)}
-                      className="text-left text-[13px] text-kapruka-purple bg-white border border-kapruka-border-strong hover:bg-kapruka-purple-light px-3 py-2.5 rounded-xl transition-colors leading-snug"
+                      transition={{ duration: 0.35, delay: 0.28 + i * 0.06 }}
+                      whileHover={{ y: -2 }}
+                      onClick={() => handleStarter(card.text)}
+                      className="group flex items-center gap-3 text-left bg-white border border-kapruka-border hover:border-kapruka-border-strong hover:shadow-md px-3.5 py-2.5 rounded-2xl transition-all"
                     >
-                      {chip.label}
+                      <span className={`w-9 h-9 rounded-lg ${card.iconBg} flex items-center justify-center flex-shrink-0`}>
+                        <CardIcon name={card.icon} color={card.iconColor} />
+                      </span>
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-[14px] font-semibold text-kapruka-text leading-tight truncate">
+                          {card.title}
+                        </span>
+                        <span className="block text-[12.5px] text-kapruka-muted leading-tight truncate mt-0.5">
+                          {card.subtitle}
+                        </span>
+                      </span>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9d94cc" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0 group-hover:stroke-kapruka-purple transition-colors">
+                        <polyline points="9 18 15 12 9 6" />
+                      </svg>
                     </motion.button>
                   ))}
                 </div>
+
+                <motion.button
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.35, delay: 0.7 }}
+                  onClick={() => handleStarter('What all can you help me with? Give me a few ideas.')}
+                  className="mt-5 inline-flex items-center gap-1.5 text-[13px] font-medium text-kapruka-purple hover:text-kapruka-purple-dark transition-colors"
+                >
+                  <span>✨</span>
+                  See more things I can help with
+                </motion.button>
               </div>
             )}
 
@@ -1043,46 +1167,66 @@ export default function BuddyPage() {
                 </motion.button>
               )}
             </AnimatePresence>
-            <textarea
-              ref={inputRef}
-              value={input}
-              onChange={e => {
-                setInput(e.target.value);
-                if (e.target.value) setSuggestChip(null);
-                if (e.target.value) setConfirmNewChat(false);
-                e.target.style.height = 'auto';
-                e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
-              }}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSubmit(e as unknown as React.FormEvent);
-                }
-              }}
-              placeholder="Ask your shopping buddy anything — Sinhala, Tanglish, or English 🛒"
-              disabled={isLoading}
-              rows={1}
-              className="flex-1 resize-none bg-kapruka-purple-light border border-kapruka-border rounded-2xl px-4 py-2.5 text-[14px] text-kapruka-text placeholder-kapruka-muted focus:outline-none focus:border-kapruka-purple focus:bg-white transition-colors disabled:opacity-60 leading-relaxed"
-              style={{ minHeight: '42px', maxHeight: '120px', overflowY: 'auto' }}
-            />
-            <button
-              type="submit"
-              disabled={!input.trim() || isLoading}
-              className="w-10 h-10 flex-shrink-0 bg-kapruka-purple hover:bg-kapruka-purple-dark text-white rounded-full flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {isLoading ? (
-                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-              ) : (
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="22" y1="2" x2="11" y2="13" />
-                  <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                </svg>
-              )}
-            </button>
+            <div className="flex-1 flex items-end gap-2 bg-kapruka-purple-light border border-kapruka-border rounded-2xl pl-3 pr-1.5 py-1 focus-within:border-kapruka-purple focus-within:bg-white transition-colors">
+              <span className="w-7 h-7 rounded-lg bg-white/70 flex items-center justify-center flex-shrink-0 mb-1">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="#3d2a8a"><path d="M12 2c.6 4.5 2.9 6.8 7.4 7.4-4.5.6-6.8 2.9-7.4 7.4-.6-4.5-2.9-6.8-7.4-7.4C9.1 8.8 11.4 6.5 12 2Z" /></svg>
+              </span>
+              <textarea
+                ref={inputRef}
+                value={input}
+                onChange={e => {
+                  setInput(e.target.value);
+                  if (e.target.value) setSuggestChip(null);
+                  if (e.target.value) setConfirmNewChat(false);
+                  e.target.style.height = 'auto';
+                  e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
+                }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSubmit(e as unknown as React.FormEvent);
+                  }
+                }}
+                placeholder="Ask your shopping buddy anything — Sinhala, Tanglish, or English 🛒"
+                disabled={isLoading}
+                rows={1}
+                className="flex-1 resize-none bg-transparent py-2 text-[14px] text-kapruka-text placeholder-kapruka-muted focus:outline-none transition-colors disabled:opacity-60 leading-relaxed"
+                style={{ minHeight: '40px', maxHeight: '120px', overflowY: 'auto' }}
+              />
+              <button
+                type="submit"
+                disabled={!input.trim() || isLoading}
+                className="w-9 h-9 flex-shrink-0 bg-kapruka-purple hover:bg-kapruka-purple-dark text-white rounded-full flex items-center justify-center transition-colors disabled:opacity-40 disabled:cursor-not-allowed mb-0.5"
+              >
+                {isLoading ? (
+                  <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="22" y1="2" x2="11" y2="13" />
+                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                  </svg>
+                )}
+              </button>
+            </div>
           </form>
+          {messages.length === 0 && (
+            <div className="max-w-3xl mx-auto mt-2.5 flex flex-wrap justify-center gap-2">
+              {CATEGORY_CHIPS.map(chip => (
+                <button
+                  key={chip.label}
+                  onClick={() => handleStarter(chip.text)}
+                  disabled={isLoading}
+                  className="flex items-center gap-1.5 bg-white border border-kapruka-border hover:border-kapruka-border-strong hover:bg-kapruka-purple-light text-[12.5px] font-medium text-kapruka-text-secondary px-3 py-1.5 rounded-full transition-colors disabled:opacity-50"
+                >
+                  <span>{chip.emoji}</span>
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+          )}
           {!isLoading && messages.length === 0 && (
-            <p className="text-center text-[10px] text-kapruka-muted mt-1.5 px-2">
-              ✨ Buddy&apos;s here to make someone&apos;s day! Ask me anything — gifts, groceries, or a little surprise 🎁
+            <p className="text-center text-[11px] text-kapruka-text-secondary mt-2.5 px-2">
+              💜 Buddy&apos;s here to make someone&apos;s day! Ask me anything — gifts, groceries, or a little surprise 🎁
             </p>
           )}
         </div>
